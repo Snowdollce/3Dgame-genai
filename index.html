@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gen AI Voxel Adventure</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Kanit', sans-serif; background-color: #87CEEB; touch-action: none; }
+        canvas { display: block; outline: none; }
+        .hidden { display: none !important; }
+        
+        .name-tag {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.8);
+            color: #333;
+            padding: 2px 10px;
+            border-radius: 12px;
+            font-size: 14px;
+            font-weight: bold;
+            pointer-events: none;
+            transform: translate(-50%, -100%);
+            white-space: nowrap;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            transition: top 0.1s, left 0.1s;
+        }
+
+        .btn-hover {
+            transition: transform 0.2s, background-color 0.2s;
+        }
+        .btn-hover:hover {
+            transform: scale(1.05);
+        }
+        .btn-hover:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 1. Start Screen -->
+    <div id="start-screen" class="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-b from-green-100 to-green-300 z-50 p-4">
+        <div class="bg-white/90 p-8 rounded-3xl shadow-2xl max-w-md w-full text-center border-4 border-green-400">
+            <h1 class="text-4xl font-bold text-green-700 mb-2">🤖 Gen AI Voxel</h1>
+            <p class="text-gray-600 mb-6">Mastering Generative AI Adventure</p>
+            
+            <input type="text" id="player-name" placeholder="ใส่ชื่อของคุณ..." class="w-full px-4 py-3 rounded-xl border-2 border-green-200 focus:border-green-500 focus:outline-none mb-4 text-center text-lg">
+            
+            <button id="btn-start" class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-4 rounded-xl btn-hover text-xl shadow-lg mb-6">
+                🎮 เริ่มเกมเลย!
+            </button>
+            
+            <div class="bg-green-50 rounded-xl p-4 border border-green-200">
+                <h2 class="text-lg font-bold text-green-800 mb-2">🏆 Leaderboard</h2>
+                <div id="leaderboard-list" class="text-sm text-left max-h-32 overflow-y-auto space-y-1">
+                    <div class="text-center text-gray-500">กำลังโหลด...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Game HUD -->
+    <div id="game-hud" class="hidden absolute inset-0 pointer-events-none z-10 p-4 flex justify-between items-start">
+        <div class="bg-white/90 px-4 py-2 rounded-2xl shadow-lg border-2 border-orange-300 flex items-center space-x-4 pointer-events-auto">
+            <div class="text-xl font-bold text-orange-600">คะแนน: <span id="hud-score">0</span></div>
+            <div class="text-xl font-bold text-yellow-500">⭐ <span id="hud-stars">0</span>/10</div>
+        </div>
+        <button id="btn-home" class="bg-white/90 p-3 rounded-full shadow-lg border-2 border-gray-300 text-2xl btn-hover pointer-events-auto">
+            🏠
+        </button>
+    </div>
+
+    <!-- 3. Quiz Modal -->
+    <div id="quiz-modal" class="hidden absolute inset-0 bg-black/70 flex items-center justify-center z-40 p-4 backdrop-blur-sm">
+        <div class="bg-white p-6 rounded-3xl shadow-2xl max-w-2xl w-full border-4 border-yellow-400 transform transition-all">
+            <div class="text-yellow-500 text-4xl text-center mb-2">❓</div>
+            <h2 id="quiz-question" class="text-2xl font-bold text-gray-800 mb-6 text-center">คำถาม?</h2>
+            <div id="quiz-choices" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Choices injected here -->
+            </div>
+            <div id="quiz-feedback" class="hidden mt-6 p-4 rounded-xl text-center font-bold text-lg">
+                <!-- Feedback injected here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 4. Pause / Home Modal -->
+    <div id="pause-modal" class="hidden absolute inset-0 bg-black/70 flex items-center justify-center z-40 p-4 backdrop-blur-sm">
+        <div class="bg-white p-6 rounded-3xl shadow-2xl max-w-sm w-full text-center border-4 border-gray-400">
+            <h2 class="text-2xl font-bold text-gray-800 mb-4">หยุดเกมชั่วคราว</h2>
+            <p class="text-gray-600 mb-6">คุณต้องการยอมแพ้และกลับหน้าหลักหรือไม่? (คะแนนจะถูกบันทึก)</p>
+            <div class="flex space-x-4">
+                <button id="btn-resume" class="flex-1 bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-4 rounded-xl btn-hover">
+                    เล่นต่อ
+                </button>
+                <button id="btn-quit" class="flex-1 bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-4 rounded-xl btn-hover">
+                    ยอมแพ้
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. Game Over Screen -->
+    <div id="gameover-screen" class="hidden absolute inset-0 bg-red-900/80 flex items-center justify-center z-50 p-4 backdrop-blur-md">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl max-w-md w-full text-center border-4 border-red-500">
+            <h1 class="text-5xl font-bold text-red-600 mb-2">โดนจับได้! 👻</h1>
+            <p class="text-gray-600 mb-6">พยายามใหม่อีกครั้งนะ</p>
+            <div class="bg-red-50 rounded-xl p-4 mb-6">
+                <div class="text-2xl font-bold text-gray-800">คะแนนรวม: <span id="go-score" class="text-red-500">0</span></div>
+                <div class="text-xl font-bold text-yellow-500 mt-2">ดาวที่ได้: <span id="go-stars">0</span>/10 ⭐</div>
+            </div>
+            <button id="btn-restart-go" class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-4 rounded-xl btn-hover text-xl">
+                🔄 เล่นใหม่
+            </button>
+        </div>
+    </div>
+
+    <!-- 6. Win Screen -->
+    <div id="win-screen" class="hidden absolute inset-0 bg-yellow-900/80 flex items-center justify-center z-50 p-4 backdrop-blur-md">
+        <div class="bg-white p-8 rounded-3xl shadow-2xl max-w-md w-full text-center border-4 border-yellow-500">
+            <h1 class="text-5xl font-bold text-yellow-500 mb-2">ยินดีด้วย! 🎉</h1>
+            <p class="text-gray-600 mb-6">คุณคือปรมาจารย์ด้าน Generative AI</p>
+            <div class="bg-yellow-50 rounded-xl p-4 mb-6">
+                <div class="text-2xl font-bold text-gray-800">คะแนนรวม: <span id="win-score" class="text-yellow-600">0</span></div>
+                <div class="text-xl font-bold text-yellow-500 mt-2">ดาวที่ได้: <span id="win-stars">0</span>/10 ⭐</div>
+            </div>
+            <button id="btn-restart-win" class="w-full bg-yellow-500 hover:bg-yellow-600 text-white font-bold py-3 px-4 rounded-xl btn-hover text-xl">
+                🔄 เล่นใหม่อีกครั้ง
+            </button>
+        </div>
+    </div>
+
+    <!-- 2D Name Tag -->
+    <div id="name-tag" class="hidden name-tag">Player</div>
+
+    <script>
+        // ==========================================
+        // 1. CONFIGURATION & DATA
+        // ==========================================
+        
+        // URL ของ Google Apps Script Web App
+        // ** ให้ผู้ใช้นำ URL ที่ได้จากขั้นตอน Deploy มาวางแทนที่ตรงนี้ **
+        const APP_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxyoxyZnxt5vKGxl02HlbC6SwSa1V79CVYRIOeyunOaSTdYDIpJ_Okr2YjyofrANdkc/exec"; // Dummy URL or leave empty if not set
+
+        const QUESTIONS = [
+            { q: "Generative AI คืออะไร?", c: ["AI ที่วิเคราะห์ข้อมูลในอดีต", "AI ที่สร้างเนื้อหาใหม่ได้", "AI สำหรับหุ่นยนต์โรงงาน", "AI ที่ใช้เล่นเกมหมากรุก"], a: 1, exp: "Generative AI คือปัญญาประดิษฐ์ที่มีความสามารถในการสร้างเนื้อหาใหม่ๆ เช่น ข้อความ ภาพ เสียง" },
+            { q: "Prompt Engineering คืออะไร?", c: ["การซ่อมบำรุงเซิร์ฟเวอร์ AI", "การเขียนโค้ดสร้าง AI", "ศิลปะการเขียนคำสั่งให้ AI เข้าใจ", "การออกแบบ UI ของแอป"], a: 2, exp: "Prompt Engineering คือทักษะในการออกแบบและปรับแต่งคำสั่ง (Prompt) เพื่อให้ AI สร้างผลลัพธ์ที่ตรงตามต้องการ" },
+            { q: "เครื่องมือใดคือ Generative AI รูปแบบข้อความ (Text)?", c: ["Midjourney", "ChatGPT", "Photoshop", "Excel"], a: 1, exp: "ChatGPT เป็นโมเดลภาษาขนาดใหญ่ที่สามารถสร้างและโต้ตอบด้วยข้อความได้" },
+            { q: "ข้อใดคือความเสี่ยงในการใช้ Gen AI ในธุรกิจ?", c: ["ลดต้นทุนได้มากเกินไป", "ทำงานเร็วเกินไป", "ข้อมูลรั่วไหลและลิขสิทธิ์", "คอมพิวเตอร์ทำงานหนักเกิน"], a: 2, exp: "ความเสี่ยงหลักคือการเผลอให้ข้อมูลความลับองค์กร หรือการนำผลงานที่มีลิขสิทธิ์มาใช้โดยไม่ระวัง" },
+            { q: "โมเดลประเภทใดที่ใช้สำหรับสร้างภาพ?", c: ["LLM (Large Language Model)", "Diffusion Model", "RNN", "Decision Tree"], a: 1, exp: "Diffusion Model (เช่น Stable Diffusion, Midjourney) เป็นเทคนิคหลักที่ใช้สร้างภาพจากข้อความ" },
+            { q: "Hallucination ใน AI หมายถึงอะไร?", c: ["AI มองเห็นภาพหลอน", "AI ให้ข้อมูลที่ผิดพลาดแต่ดูน่าเชื่อถือ", "AI หยุดทำงานกะทันหัน", "AI ประมวลผลภาพช้า"], a: 1, exp: "Hallucination คืออาการที่ AI สร้างคำตอบที่ผิดพลาดหรือไม่เป็นความจริง แต่เขียนด้วยความมั่นใจ" },
+            { q: "Zero-shot prompting คืออะไร?", c: ["การไม่ให้ข้อมูลตัวอย่างเลย", "การให้ตัวอย่าง 1 ตัวอย่าง", "การยิงคำสั่งพลาด", "การรีเซ็ต AI"], a: 0, exp: "Zero-shot คือการสั่งงาน AI โดยไม่ให้ตัวอย่างผลลัพธ์ที่ต้องการดูเป็นแบบอย่าง" },
+            { q: "ข้อใดไม่ใช่ประโยชน์หลักของ Gen AI ในธุรกิจ?", c: ["เพิ่มประสิทธิภาพการทำงาน", "ช่วยระดมไอเดีย", "ตัดสินใจแทนผู้บริหาร 100%", "สร้างเนื้อหาการตลาด"], a: 2, exp: "Gen AI เป็นผู้ช่วยที่ดี แต่ยังไม่สามารถรับผิดชอบการตัดสินใจเชิงกลยุทธ์แทนมนุษย์ได้ทั้งหมด" },
+            { q: "Temperature ในการตั้งค่า AI Model ส่งผลอย่างไร?", c: ["อุณหภูมิของเครื่องเซิร์ฟเวอร์", "ความยาวของคำตอบ", "ความเร็วในการประมวลผล", "ความคิดสร้างสรรค์และความสุ่ม"], a: 3, exp: "Temperature สูงทำให้ AI ตอบแบบสร้างสรรค์และคาดเดายากขึ้น Temperature ต่ำจะตอบแบบตรงไปตรงมา" },
+            { q: "เทคนิค RAG (Retrieval-Augmented Generation) ช่วยเรื่องใด?", c: ["ทำให้ AI วาดรูปสวยขึ้น", "ลดอาการ Hallucination โดยค้นหาข้อมูลจริงมาอ้างอิง", "ทำให้ AI ร้องเพลงได้", "ลดค่าไฟในการรันโมเดล"], a: 1, exp: "RAG จะดึงข้อมูลจากฐานข้อมูลขององค์กรมาให้ AI อ่านก่อนตอบ ช่วยลดการมั่วข้อมูลได้มาก" }
+        ];
+
+        let gameState = {
+            playerName: "Player",
+            score: 0,
+            stars: 0,
+            isPlaying: false,
+            isPaused: false,
+            unansweredQuestions: [...QUESTIONS]
+        };
+
+        // ==========================================
+        // 2. AUDIO SYSTEM (Web Audio API Synthesizer)
+        // ==========================================
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioContext();
+
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            const now = audioCtx.currentTime;
+
+            if (type === 'start') {
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(220, now);
+                osc.frequency.exponentialRampToValueAtTime(880, now + 0.2);
+                gain.gain.setValueAtTime(0.5, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } else if (type === 'score') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(440, now);
+                osc.frequency.setValueAtTime(880, now + 0.1);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            } else if (type === 'question') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(300, now);
+                osc.frequency.linearRampToValueAtTime(600, now + 0.2);
+                gain.gain.setValueAtTime(0.4, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.4);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            } else if (type === 'correct') {
+                // Sparkle sound
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(523.25, now); // C5
+                osc.frequency.setValueAtTime(659.25, now + 0.1); // E5
+                osc.frequency.setValueAtTime(783.99, now + 0.2); // G5
+                osc.frequency.setValueAtTime(1046.50, now + 0.3); // C6
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.5);
+                osc.start(now);
+                osc.stop(now + 0.5);
+            } else if (type === 'wrong') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(300, now);
+                osc.frequency.exponentialRampToValueAtTime(50, now + 0.4);
+                gain.gain.setValueAtTime(0.5, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            } else if (type === 'gameover') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.exponentialRampToValueAtTime(40, now + 1);
+                gain.gain.setValueAtTime(0.5, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 1);
+                osc.start(now);
+                osc.stop(now + 1);
+            }
+        }
+
+        // ==========================================
+        // 3. THREE.JS SETUP
+        // ==========================================
+        const scene = new THREE.Scene();
+        // Sunset colors and fog
+        scene.background = new THREE.Color(0xFF7F50); // Coral / Sunset
+        scene.fog = new THREE.FogExp2(0xFF7F50, 0.03);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        document.body.appendChild(renderer.domElement);
+
+        // Lighting
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffcc88, 0.8);
+        dirLight.position.set(50, 40, 20);
+        dirLight.castShadow = true;
+        dirLight.shadow.camera.left = -50;
+        dirLight.shadow.camera.right = 50;
+        dirLight.shadow.camera.top = 50;
+        dirLight.shadow.camera.bottom = -50;
+        scene.add(dirLight);
+
+        // Ground
+        const groundGeo = new THREE.PlaneGeometry(200, 200);
+        const groundMat = new THREE.MeshLambertMaterial({ color: 0x4CAF50 });
+        const ground = new THREE.Mesh(groundGeo, groundMat);
+        ground.rotation.x = -Math.PI / 2;
+        ground.receiveShadow = true;
+        scene.add(ground);
+
+        // Groups
+        const environmentGroup = new THREE.Group();
+        scene.add(environmentGroup);
+        const enemies = [];
+        const scoreBoxes = [];
+        const quizBoxes = [];
+
+        // Materials
+        const boxMat = new THREE.MeshLambertMaterial({ color: 0xff8c00 }); // Orange score
+        const quizMat = new THREE.MeshLambertMaterial({ color: 0xffd700 }); // Yellow quiz
+        const enemyMat = new THREE.MeshLambertMaterial({ color: 0x222222 }); // Black enemy
+        const eyeMat = new THREE.MeshBasicMaterial({ color: 0xff0000 }); // Red eyes
+
+        // Player Voxel Character
+        const playerGroup = new THREE.Group();
+        const bodyGeo = new THREE.BoxGeometry(1, 1.5, 0.5);
+        const bodyMat = new THREE.MeshLambertMaterial({ color: 0x3b82f6 }); // Blue shirt
+        const body = new THREE.Mesh(bodyGeo, bodyMat);
+        body.position.y = 1.25;
+        body.castShadow = true;
+        playerGroup.add(body);
+
+        const headGeo = new THREE.BoxGeometry(0.8, 0.8, 0.8);
+        const headMat = new THREE.MeshLambertMaterial({ color: 0xffccaa }); // Skin tone
+        const head = new THREE.Mesh(headGeo, headMat);
+        head.position.y = 2.4;
+        head.castShadow = true;
+        playerGroup.add(head);
+
+        // Limbs
+        const limbGeo = new THREE.BoxGeometry(0.4, 1.2, 0.4);
+        const armL = new THREE.Mesh(limbGeo, headMat);
+        armL.position.set(-0.7, 1.4, 0);
+        armL.castShadow = true;
+        playerGroup.add(armL);
+        const armR = new THREE.Mesh(limbGeo, headMat);
+        armR.position.set(0.7, 1.4, 0);
+        armR.castShadow = true;
+        playerGroup.add(armR);
+
+        const legMat = new THREE.MeshLambertMaterial({ color: 0x1d4ed8 }); // Dark blue pants
+        const legL = new THREE.Mesh(limbGeo, legMat);
+        legL.position.set(-0.25, 0.6, 0);
+        legL.castShadow = true;
+        playerGroup.add(legL);
+        const legR = new THREE.Mesh(limbGeo, legMat);
+        legR.position.set(0.25, 0.6, 0);
+        legR.castShadow = true;
+        playerGroup.add(legR);
+
+        scene.add(playerGroup);
+        
+        let playerVelocity = new THREE.Vector3();
+        let targetPosition = null;
+        let walkCycle = 0;
+
+        function spawnEnvironment() {
+            // Clear existing
+            while(environmentGroup.children.length > 0){ 
+                environmentGroup.remove(environmentGroup.children[0]); 
+            }
+
+            // Trees
+            const treeTrunk = new THREE.BoxGeometry(0.5, 2, 0.5);
+            const treeTrunkMat = new THREE.MeshLambertMaterial({ color: 0x8B4513 });
+            const leavesGeo = new THREE.BoxGeometry(2, 2, 2);
+            const leavesMat = new THREE.MeshLambertMaterial({ color: 0x228B22 });
+
+            for(let i=0; i<30; i++) {
+                const x = (Math.random() - 0.5) * 80;
+                const z = (Math.random() - 0.5) * 80;
+                if(Math.abs(x) < 5 && Math.abs(z) < 5) continue; // Keep center clear
+
+                const trunk = new THREE.Mesh(treeTrunk, treeTrunkMat);
+                trunk.position.set(x, 1, z);
+                trunk.castShadow = true;
+                trunk.receiveShadow = true;
+                
+                const leaves = new THREE.Mesh(leavesGeo, leavesMat);
+                leaves.position.set(x, 3, z);
+                leaves.castShadow = true;
+                
+                environmentGroup.add(trunk);
+                environmentGroup.add(leaves);
+            }
+
+            // Buildings (Dark Brown/Grey Voxels)
+            const bldgMat = new THREE.MeshLambertMaterial({ color: 0x5c4033 });
+            for(let i=0; i<15; i++) {
+                const w = 2 + Math.random() * 3;
+                const h = 3 + Math.random() * 5;
+                const d = 2 + Math.random() * 3;
+                const bldgGeo = new THREE.BoxGeometry(w, h, d);
+                const bldg = new THREE.Mesh(bldgGeo, bldgMat);
+                
+                let x, z;
+                do {
+                    x = (Math.random() - 0.5) * 90;
+                    z = (Math.random() - 0.5) * 90;
+                } while(Math.abs(x) < 10 && Math.abs(z) < 10);
+
+                bldg.position.set(x, h/2, z);
+                bldg.castShadow = true;
+                bldg.receiveShadow = true;
+                environmentGroup.add(bldg);
+            }
+        }
+
+        function createEnemy(x, z) {
+            const enemy = new THREE.Group();
+            
+            const body = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.2, 1.2), enemyMat);
+            body.position.y = 0.6;
+            body.castShadow = true;
+            enemy.add(body);
+
+            const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.1), eyeMat);
+            eyeL.position.set(-0.3, 0.8, 0.65);
+            enemy.add(eyeL);
+
+            const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.1), eyeMat);
+            eyeR.position.set(0.3, 0.8, 0.65);
+            enemy.add(eyeR);
+
+            enemy.position.set(x, 0, z);
+            scene.add(enemy);
+            enemies.push(enemy);
+        }
+
+        function createScoreBox(x, z) {
+            const box = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), boxMat);
+            box.position.set(x, 1, z);
+            box.castShadow = true;
+            scene.add(box);
+            scoreBoxes.push(box);
+        }
+
+        function createQuizBox(x, z) {
+            const box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), quizMat);
+            box.position.set(x, 1.5, z);
+            box.castShadow = true;
+            scene.add(box);
+            quizBoxes.push(box);
+        }
+
+        function spawnEntities() {
+            // Clear existing
+            enemies.forEach(e => scene.remove(e)); enemies.length = 0;
+            scoreBoxes.forEach(e => scene.remove(e)); scoreBoxes.length = 0;
+            quizBoxes.forEach(e => scene.remove(e)); quizBoxes.length = 0;
+
+            for(let i=0; i<5; i++) {
+                createEnemy((Math.random()-0.5)*60, (Math.random()-0.5)*60);
+            }
+            for(let i=0; i<10; i++) {
+                createScoreBox((Math.random()-0.5)*50, (Math.random()-0.5)*50);
+            }
+            for(let i=0; i<3; i++) {
+                createQuizBox((Math.random()-0.5)*50, (Math.random()-0.5)*50);
+            }
+        }
+
+        function resetGame() {
+            playerGroup.position.set(0, 0, 0);
+            targetPosition = null;
+            gameState.score = 0;
+            gameState.stars = 0;
+            gameState.unansweredQuestions = [...QUESTIONS];
+            // Shuffle questions
+            gameState.unansweredQuestions.sort(() => Math.random() - 0.5);
+            updateHUD();
+            spawnEnvironment();
+            spawnEntities();
+        }
+
+        // ==========================================
+        // 4. CONTROLS
+        // ==========================================
+        const keys = { w: false, a: false, s: false, d: false, ArrowUp: false, ArrowLeft: false, ArrowDown: false, ArrowRight: false };
+        window.addEventListener('keydown', e => { if(keys.hasOwnProperty(e.key)) keys[e.key] = true; });
+        window.addEventListener('keyup', e => { if(keys.hasOwnProperty(e.key)) keys[e.key] = false; });
+
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        function handleInteract(clientX, clientY) {
+            if (!gameState.isPlaying || gameState.isPaused) return;
+            mouse.x = (clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObject(ground);
+            if (intersects.length > 0) {
+                targetPosition = intersects[0].point;
+            }
+        }
+
+        window.addEventListener('mousedown', e => {
+            // Ignore if clicking UI
+            if(e.target.tagName !== 'CANVAS') return;
+            handleInteract(e.clientX, e.clientY);
+        });
+        window.addEventListener('touchstart', e => {
+            if(e.target.tagName !== 'CANVAS') return;
+            if(e.touches.length > 0) {
+                handleInteract(e.touches[0].clientX, e.touches[0].clientY);
+            }
+        }, {passive: false});
+
+
+        // ==========================================
+        // 5. GAME LOOP
+        // ==========================================
+        const clock = new THREE.Clock();
+        
+        function updatePlayer(dt) {
+            let isMoving = false;
+            let moveDir = new THREE.Vector3();
+
+            // Keyboard
+            if (keys.w || keys.ArrowUp) { moveDir.z -= 1; isMoving = true; targetPosition = null; }
+            if (keys.s || keys.ArrowDown) { moveDir.z += 1; isMoving = true; targetPosition = null; }
+            if (keys.a || keys.ArrowLeft) { moveDir.x -= 1; isMoving = true; targetPosition = null; }
+            if (keys.d || keys.ArrowRight) { moveDir.x += 1; isMoving = true; targetPosition = null; }
+
+            // Touch / Mouse target
+            if (targetPosition) {
+                const dist = playerGroup.position.distanceTo(targetPosition);
+                if (dist > 0.5) {
+                    moveDir.subVectors(targetPosition, playerGroup.position).normalize();
+                    isMoving = true;
+                } else {
+                    targetPosition = null;
+                }
+            }
+
+            if (isMoving) {
+                moveDir.normalize();
+                playerGroup.position.addScaledVector(moveDir, 5 * dt);
+                
+                // Rotation
+                const angle = Math.atan2(moveDir.x, moveDir.z);
+                playerGroup.rotation.y = angle;
+
+                // Animation Walk Cycle
+                walkCycle += dt * 10;
+                armL.rotation.x = Math.sin(walkCycle) * 0.5;
+                armR.rotation.x = Math.sin(walkCycle + Math.PI) * 0.5;
+                legL.rotation.x = Math.sin(walkCycle + Math.PI) * 0.5;
+                legR.rotation.x = Math.sin(walkCycle) * 0.5;
+            } else {
+                armL.rotation.x = 0;
+                armR.rotation.x = 0;
+                legL.rotation.x = 0;
+                legR.rotation.x = 0;
+            }
+
+            // Keep in bounds
+            playerGroup.position.x = Math.max(-95, Math.min(95, playerGroup.position.x));
+            playerGroup.position.z = Math.max(-95, Math.min(95, playerGroup.position.z));
+        }
+
+        function updateCamera() {
+            const idealOffset = new THREE.Vector3(0, 8, 12);
+            idealOffset.applyQuaternion(playerGroup.quaternion);
+            idealOffset.add(playerGroup.position);
+            
+            camera.position.lerp(idealOffset, 0.1);
+            
+            const lookTarget = playerGroup.position.clone().add(new THREE.Vector3(0, 1, 0));
+            camera.lookAt(lookTarget);
+        }
+
+        function checkCollisions() {
+            const pBox = new THREE.Box3().setFromObject(playerGroup);
+
+            // Enemies
+            for(let i = 0; i < enemies.length; i++) {
+                const eBox = new THREE.Box3().setFromObject(enemies[i]);
+                // reduce enemy hit box slightly to make it fair
+                eBox.expandByScalar(-0.2); 
+                if (pBox.intersectsBox(eBox)) {
+                    gameOver();
+                    return;
+                }
+            }
+
+            // Score Boxes
+            for(let i = scoreBoxes.length - 1; i >= 0; i--) {
+                const sBox = new THREE.Box3().setFromObject(scoreBoxes[i]);
+                if (pBox.intersectsBox(sBox)) {
+                    playSound('score');
+                    gameState.score += 10;
+                    updateHUD();
+                    scene.remove(scoreBoxes[i]);
+                    scoreBoxes.splice(i, 1);
+                    // Respawn
+                    createScoreBox((Math.random()-0.5)*80, (Math.random()-0.5)*80);
+                }
+            }
+
+            // Quiz Boxes
+            for(let i = quizBoxes.length - 1; i >= 0; i--) {
+                const qBox = new THREE.Box3().setFromObject(quizBoxes[i]);
+                if (pBox.intersectsBox(qBox)) {
+                    playSound('question');
+                    scene.remove(quizBoxes[i]);
+                    quizBoxes.splice(i, 1);
+                    // Respawn
+                    createQuizBox((Math.random()-0.5)*80, (Math.random()-0.5)*80);
+                    openQuiz();
+                }
+            }
+        }
+
+        function updateEnemies(dt) {
+            enemies.forEach(enemy => {
+                const dir = new THREE.Vector3().subVectors(playerGroup.position, enemy.position);
+                dir.y = 0;
+                if (dir.length() > 0) {
+                    dir.normalize();
+                    // Rotate towards player
+                    const angle = Math.atan2(dir.x, dir.z);
+                    enemy.rotation.y = angle;
+                    // Move
+                    enemy.position.addScaledVector(dir, 1.5 * dt); // slow speed
+                }
+            });
+        }
+
+        function updateItems(dt) {
+            const rotSpeed = 2 * dt;
+            scoreBoxes.forEach(box => {
+                box.rotation.y += rotSpeed;
+                box.rotation.x += rotSpeed;
+            });
+            quizBoxes.forEach(box => {
+                box.rotation.y += rotSpeed;
+                box.rotation.z += rotSpeed;
+                box.position.y = 1.5 + Math.sin(Date.now() * 0.003) * 0.3; // hover
+            });
+        }
+
+        function updateNameTag() {
+            const nameTag = document.getElementById('name-tag');
+            if (!gameState.isPlaying || gameState.isPaused) {
+                nameTag.classList.add('hidden');
+                return;
+            }
+            nameTag.classList.remove('hidden');
+            nameTag.innerText = gameState.playerName;
+
+            // Project 3D pos to 2D screen
+            const pos = playerGroup.position.clone();
+            pos.y += 3.5; // Above head
+            pos.project(camera);
+            
+            const x = (pos.x * .5 + .5) * window.innerWidth;
+            const y = (pos.y * -.5 + .5) * window.innerHeight;
+            
+            // Hide if behind camera
+            if (pos.z > 1) {
+                nameTag.classList.add('hidden');
+            } else {
+                nameTag.style.left = `${x}px`;
+                nameTag.style.top = `${y}px`;
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const dt = clock.getDelta();
+            
+            if (gameState.isPlaying && !gameState.isPaused) {
+                updatePlayer(dt);
+                updateCamera();
+                updateEnemies(dt);
+                checkCollisions();
+            }
+            
+            if(gameState.isPlaying) {
+                updateItems(dt);
+                updateNameTag();
+            }
+
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // ==========================================
+        // 6. UI & GAME LOGIC
+        // ==========================================
+        
+        // DOM Elements
+        const startScreen = document.getElementById('start-screen');
+        const gameHud = document.getElementById('game-hud');
+        const quizModal = document.getElementById('quiz-modal');
+        const pauseModal = document.getElementById('pause-modal');
+        const gameOverScreen = document.getElementById('gameover-screen');
+        const winScreen = document.getElementById('win-screen');
+
+        function updateHUD() {
+            document.getElementById('hud-score').innerText = gameState.score;
+            document.getElementById('hud-stars').innerText = gameState.stars;
+        }
+
+        document.getElementById('btn-start').addEventListener('click', () => {
+            const nameInput = document.getElementById('player-name').value.trim();
+            if(!nameInput) {
+                alert("กรุณาใส่ชื่อก่อนเริ่มเกม!");
+                return;
+            }
+            gameState.playerName = nameInput;
+            playSound('start');
+            startScreen.classList.add('hidden');
+            gameHud.classList.remove('hidden');
+            resetGame();
+            gameState.isPlaying = true;
+            gameState.isPaused = false;
+        });
+
+        // Home / Pause
+        document.getElementById('btn-home').addEventListener('click', () => {
+            gameState.isPaused = true;
+            pauseModal.classList.remove('hidden');
+        });
+
+        document.getElementById('btn-resume').addEventListener('click', () => {
+            pauseModal.classList.add('hidden');
+            gameState.isPaused = false;
+        });
+
+        document.getElementById('btn-quit').addEventListener('click', () => {
+            pauseModal.classList.add('hidden');
+            saveScore();
+            showStartScreen();
+        });
+
+        // Game Over & Win
+        function gameOver() {
+            gameState.isPlaying = false;
+            playSound('gameover');
+            gameHud.classList.add('hidden');
+            document.getElementById('name-tag').classList.add('hidden');
+            document.getElementById('go-score').innerText = gameState.score;
+            document.getElementById('go-stars').innerText = gameState.stars;
+            gameOverScreen.classList.remove('hidden');
+            saveScore();
+        }
+
+        function gameWin() {
+            gameState.isPlaying = false;
+            playSound('correct');
+            gameHud.classList.add('hidden');
+            document.getElementById('name-tag').classList.add('hidden');
+            document.getElementById('win-score').innerText = gameState.score;
+            document.getElementById('win-stars').innerText = gameState.stars;
+            winScreen.classList.remove('hidden');
+            saveScore();
+        }
+
+        document.getElementById('btn-restart-go').addEventListener('click', () => {
+            gameOverScreen.classList.add('hidden');
+            showStartScreen();
+        });
+
+        document.getElementById('btn-restart-win').addEventListener('click', () => {
+            winScreen.classList.add('hidden');
+            showStartScreen();
+        });
+
+        function showStartScreen() {
+            gameState.isPlaying = false;
+            gameHud.classList.add('hidden');
+            startScreen.classList.remove('hidden');
+            loadLeaderboard();
+        }
+
+        // Quiz Logic
+        let currentQuestion = null;
+        function openQuiz() {
+            gameState.isPaused = true;
+            
+            if (gameState.unansweredQuestions.length === 0) {
+                // Out of questions, just unpause
+                gameState.isPaused = false;
+                return;
+            }
+
+            currentQuestion = gameState.unansweredQuestions.pop();
+            
+            document.getElementById('quiz-question').innerText = currentQuestion.q;
+            const choicesContainer = document.getElementById('quiz-choices');
+            choicesContainer.innerHTML = '';
+            
+            const feedback = document.getElementById('quiz-feedback');
+            feedback.classList.add('hidden');
+            feedback.className = 'hidden mt-6 p-4 rounded-xl text-center font-bold text-lg'; // reset classes
+
+            currentQuestion.c.forEach((choice, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'bg-blue-100 hover:bg-blue-200 text-blue-800 font-semibold py-3 px-4 rounded-xl border-2 border-blue-300 transition-colors text-left';
+                btn.innerText = choice;
+                btn.onclick = () => handleAnswer(index, btn);
+                choicesContainer.appendChild(btn);
+            });
+
+            quizModal.classList.remove('hidden');
+        }
+
+        function handleAnswer(selectedIndex, btnElement) {
+            // Disable all buttons
+            const buttons = document.getElementById('quiz-choices').querySelectorAll('button');
+            buttons.forEach(b => b.disabled = true);
+
+            const feedback = document.getElementById('quiz-feedback');
+            feedback.classList.remove('hidden');
+            
+            if (selectedIndex === currentQuestion.a) {
+                // Correct
+                playSound('correct');
+                btnElement.classList.replace('bg-blue-100', 'bg-green-500');
+                btnElement.classList.replace('text-blue-800', 'text-white');
+                btnElement.classList.replace('border-blue-300', 'border-green-600');
+                
+                gameState.score += 50;
+                gameState.stars += 1;
+                updateHUD();
+                
+                feedback.classList.add('bg-green-100', 'text-green-800', 'border-2', 'border-green-300');
+                feedback.innerHTML = `✅ ถูกต้อง! <br><span class="text-sm font-normal">${currentQuestion.exp}</span>`;
+            } else {
+                // Wrong
+                playSound('wrong');
+                btnElement.classList.replace('bg-blue-100', 'bg-red-500');
+                btnElement.classList.replace('text-blue-800', 'text-white');
+                btnElement.classList.replace('border-blue-300', 'border-red-600');
+                
+                // Highlight correct
+                const correctBtn = buttons[currentQuestion.a];
+                correctBtn.classList.replace('bg-blue-100', 'bg-green-500');
+                correctBtn.classList.replace('text-blue-800', 'text-white');
+                correctBtn.classList.replace('border-blue-300', 'border-green-600');
+
+                feedback.classList.add('bg-red-100', 'text-red-800', 'border-2', 'border-red-300');
+                feedback.innerHTML = `❌ ผิดครับ! <br><span class="text-sm font-normal text-gray-700">${currentQuestion.exp}</span>`;
+            }
+
+            // Wait 2 seconds then close
+            setTimeout(() => {
+                quizModal.classList.add('hidden');
+                
+                if (gameState.unansweredQuestions.length === 0) {
+                    gameWin();
+                } else {
+                    gameState.isPaused = false;
+                }
+            }, 2500);
+        }
+
+        // ==========================================
+        // 7. GOOGLE SHEETS INTEGRATION
+        // ==========================================
+
+        function loadLeaderboard() {
+            const list = document.getElementById('leaderboard-list');
+            
+            // ตรวจสอบว่าผู้ใช้เปลี่ยน URL หรือยัง
+            if (!APP_SCRIPT_URL || APP_SCRIPT_URL === "https://script.google.com/macros/s/AKfycbwOaK0_Q3iG92671QJ55_5HqLp03Z1tJzQ5oXbE/exec") {
+                list.innerHTML = `
+                    <div class="flex justify-between items-center bg-white p-2 rounded border border-gray-100">
+                        <span class="font-bold text-gray-700">1. Master</span>
+                        <span class="text-green-600 font-bold">1500</span>
+                    </div>
+                    <div class="text-center text-xs text-gray-400 mt-2">
+                        *โปรดตั้งค่า Google Sheet Web App URL เพื่อดูข้อมูลจริง
+                    </div>`;
+                return;
+            }
+
+            list.innerHTML = '<div class="text-center text-gray-500">กำลังโหลด...</div>';
+            
+            fetch(APP_SCRIPT_URL)
+                .then(res => res.json())
+                .then(data => {
+                    list.innerHTML = '';
+                    if(data.length === 0) {
+                        list.innerHTML = '<div class="text-center text-gray-500">ยังไม่มีคะแนน</div>';
+                        return;
+                    }
+                    data.forEach((item, index) => {
+                        list.innerHTML += `
+                            <div class="flex justify-between items-center bg-white p-2 rounded border border-gray-100 shadow-sm">
+                                <span class="font-bold ${index===0 ? 'text-yellow-500' : 'text-gray-700'}">${index+1}. ${item.name}</span>
+                                <span class="text-green-600 font-bold">${item.score}</span>
+                            </div>
+                        `;
+                    });
+                })
+                .catch(err => {
+                    list.innerHTML = '<div class="text-center text-red-400">โหลดข้อมูลล้มเหลว</div>';
+                });
+        }
+
+        function saveScore() {
+            if (gameState.score === 0) return; // Don't save 0 score
+            
+            if (!APP_SCRIPT_URL || APP_SCRIPT_URL === "https://script.google.com/macros/s/AKfycbwOaK0_Q3iG92671QJ55_5HqLp03Z1tJzQ5oXbE/exec") {
+                console.log("Mock saved score: ", gameState.playerName, gameState.score);
+                return;
+            }
+
+            fetch(APP_SCRIPT_URL, {
+                method: 'POST',
+                // ใช้ text/plain เพื่อหลีกเลี่ยงปัญหา CORS Preflight ใน Google Apps Script
+                headers: {
+                    'Content-Type': 'text/plain;charset=utf-8',
+                },
+                body: JSON.stringify({
+                    name: gameState.playerName,
+                    score: gameState.score
+                })
+            })
+            .then(res => res.text())
+            .then(res => console.log("Saved score success", res))
+            .catch(err => console.error("Error saving score", err));
+        }
+
+        // Initialize Start Screen
+        loadLeaderboard();
+        
+    </script>
+</body>
+</html>
